@@ -8,6 +8,7 @@
 :root{--bg:#f4f5f3;--panel:#fff;--ink:#1c2420;--mute:#5f6b65;--line:#d5dad6;--in:#1f7a4d;--fold:#e7eae7;--foldink:#5f6b65;--accent:#1f7a4d;--sel:#d98a00}
 @media(prefers-color-scheme:dark){:root{--bg:#141816;--panel:#1d2320;--ink:#e6ebe8;--mute:#9aa7a0;--line:#343d38;--in:#2a8f5c;--fold:#29302c;--foldink:#9aa7a0;--accent:#2a8f5c;--sel:#f0b030}}
 *{box-sizing:border-box}
+:not(input){touch-action:manipulation} /* no double-tap zoom; pinch still works */
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Microsoft JhengHei",sans-serif}
 main{max-width:1080px;margin:auto;padding:20px 16px 40px}
 h1{font-size:22px;margin:0 0 16px}h2{font-size:18px;margin:0}
