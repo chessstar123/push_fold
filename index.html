@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Push/Fold Chart</title>
+<style>
+:root{--bg:#f4f5f3;--panel:#fff;--ink:#1c2420;--mute:#5f6b65;--line:#d5dad6;--in:#1f7a4d;--fold:#e7eae7;--foldink:#5f6b65;--accent:#1f7a4d;--sel:#d98a00}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--panel:#1d2320;--ink:#e6ebe8;--mute:#9aa7a0;--line:#343d38;--in:#2a8f5c;--fold:#29302c;--foldink:#9aa7a0;--accent:#2a8f5c;--sel:#f0b030}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Microsoft JhengHei",sans-serif}
+main{max-width:1080px;margin:auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0 0 16px}h2{font-size:18px;margin:0}
+.layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;align-items:start}
+fieldset{border:0;padding:0;margin:0 0 18px;min-width:0}
+legend,.lab{font-size:13px;color:var(--mute);padding:0;margin-bottom:6px}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 11px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.stack{display:flex;align-items:center;gap:8px}.stack input{flex:1;min-width:0;accent-color:var(--accent)}
+.stack output{font-size:20px;font-weight:600;min-width:62px;text-align:right}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.pct{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;max-width:660px}
+.c{aspect-ratio:1;border-radius:3px;display:grid;place-items:center;font-size:clamp(9px,1.5vw,14px);font-weight:600;background:var(--fold);color:var(--foldink);cursor:default}
+.c.in{color:#fff}.c.on{outline:2px solid var(--sel)}
+.info{min-height:26px;margin:10px 0;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:13px;height:13px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+textarea{width:100%;max-width:660px;font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;resize:vertical}
+.wrap{overflow-x:auto;margin-top:8px}table{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:4px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+td{cursor:pointer}td:hover{background:var(--fold)}td.cur{background:var(--accent);color:#fff}
+section{grid-column:1/-1;min-width:0;margin-top:4px}details{margin-top:24px;color:var(--mute);font-size:14px}summary{cursor:pointer}
+.hu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.hu>div{min-width:0}.hu h2{margin-bottom:8px}
+.hu table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:2px;font-size:12px}
+.hu th,.hu td{padding:6px 0;text-align:center;border:0;border-radius:3px;cursor:default}.hu td{color:#1c2420}
+.hu td:hover{outline:2px solid var(--sel)}.hu .p,.hu .p:hover{background:#9adcf0}.hu .s,.hu .s:hover{background:#9fe0a0}.hu .o,.hu .o:hover{background:#f7c795}
+.note{font-size:14px;color:var(--mute);margin:12px 0 0}[hidden]{display:none!important}
+@media(max-width:1000px){.hu{grid-template-columns:minmax(0,660px)}}
+@media(max-width:480px){.hu table{font-size:9.5px;border-spacing:1px}}
+@media(min-width:1240px){main{max-width:1520px}.layout{grid-template-columns:270px minmax(0,660px) minmax(456px,1fr)}section{grid-column:auto;margin:0}}
+@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr);gap:8px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Push/Fold Chart</h1>
+<div class="btns" id="view" style="margin-bottom:18px"></div>
+<div id="huv" hidden>
+  <div class="hu"><div><h2>Pusher（SB 全下）</h2><table id="hup"></table></div><div><h2>Caller（BB 跟注）</h2><table id="huc"></table></div></div>
+  <div class="info" id="hui" aria-live="polite"></div>
+  <div class="legend"><span><i style="background:#9adcf0"></i>對子</span><span><i style="background:#9fe0a0"></i>同花（右上）</span><span><i style="background:#f7c795"></i>不同花（左下）</span></div>
+  <p class="note">數字是有效籌碼（BB，含已投入的盲注）的上限：有效籌碼小於或等於這個數字時，就全下或跟注。20+ 表示 20BB 仍要全下或跟注。</p>
+  <p class="note" id="hun"></p>
+  <p class="note">計算條件：單挑、無 ante、SB 0.5BB、BB 1BB，SB 只能全下或棄牌，以籌碼 EV 計算，不含 ICM 與抽水。接近上限時，部分手牌在均衡中是混合策略，全下或棄牌的 EV 幾乎相同。</p>
+</div>
+<div id="nine">
+<div class="layout">
+<div>
+  <fieldset><legend>Ante</legend><div class="btns" id="ante"></div></fieldset>
+  <fieldset><legend>籌碼深度（← → 鍵可調整）</legend><div class="stack"><button id="dn" aria-label="減少 1BB">−</button><input type="range" id="stack" min="1" max="20" aria-label="籌碼深度"><button id="up" aria-label="增加 1BB">+</button><output id="so"></output></div></fieldset>
+  <fieldset><legend>動作</legend><div class="btns" id="mode"></div></fieldset>
+  <fieldset><legend id="pl">你的位置</legend><div class="btns" id="hero"></div></fieldset>
+  <fieldset id="vf"><legend>全下者的位置</legend><div class="btns" id="vil"></div></fieldset>
+</div>
+<div>
+  <div class="head"><h2 id="title"></h2><span class="pct" id="pct"></span></div>
+  <div class="grid" id="grid"></div>
+  <div class="info" id="info" aria-live="polite"></div>
+  <div class="legend"><span><i style="background:var(--in)"></i><span id="lin"></span></span><span><i style="background:color-mix(in srgb,var(--in) 60%,var(--fold))"></i>混合（顏色越深頻率越高）</span><span><i style="background:var(--fold)"></i>棄牌</span></div>
+  <p class="lab" style="margin:16px 0 4px">範圍文字（頻率 50% 以上的手牌）</p>
+  <textarea id="txt" rows="3" readonly aria-label="範圍文字"></textarea>
+  <button id="copy">複製範圍</button>
+</div>
+<section><h2 id="ovt"></h2><div class="wrap"><table id="ov"></table></div></section>
+</div>
+<details><summary>計算假設</summary>
+<p>這些範圍是由本機程式計算的近似 Nash 均衡，不是取自任何網站。每人籌碼相同，只能全下或棄牌，以籌碼 EV 計算，不含 ICM 與抽水。籌碼深度是投入 ante 與盲注之前的數量，SB 0.5BB、BB 1BB。10% ante 指每人 0.1BB，9-max 全桌共 0.9BB，6-max 共 0.6BB。</p>
+<p>「面對全下」指前面只有一人全下，中間的人都棄牌。計算時已納入後面玩家再跟注的多人底池。EV 是與棄牌相比的差額。</p>
+<p id="acc"></p></details>
+</div>
+</main>
+<script src="data.js"></script>
+<script src="data6.js"></script>
+<script src="hu-data.js"></script>
+<script>
+const $=id=>document.getElementById(id),R='AKQJT98765432';
+const SETS={nine:window.PF_DATA,six:window.PF_DATA6};
+if(!SETS.nine||!SETS.six){$('title').textContent='找不到 data.js 或 data6.js，請先執行 solver/generate.js';throw Error('no data')}
+let D,P;
+const st={ante:'0',s:10,mode:'push',hero:0,vil:0,view:'nine'};
+try{Object.assign(st,JSON.parse(localStorage.pf||'{}'))}catch{}
+const name=c=>{const r=c/13|0,k=c%13;return r===k?R[r]+R[r]:r<k?R[r]+R[k]+'s':R[k]+R[r]+'o'};
+const combos=c=>{const r=c/13|0,k=c%13;return r===k?6:r<k?4:12};
+const get=(s,h=st.hero)=>{const d=D.data[st.ante][s];return st.mode==='push'?d.push[h]:d.call[st.vil+'_'+h]};
+const pct=e=>e.allin?100:e.f.reduce((a,x,c)=>a+x*combos(c),0)/1326;
+const show=e=>e.allin?'已全下':e.rare?'—':pct(e).toFixed(1);
+function text(e){
+  const on=c=>e.allin||e.f[c]>=50,out=[];
+  const runs=(cells,top)=>{ // cells ordered strongest first; label(c) from name()
+    for(let i=0;i<cells.length;i++)if(on(cells[i])){let j=i;while(j+1<cells.length&&on(cells[j+1]))j++;
+      out.push(i===j?name(cells[i]):i===0&&top?name(cells[j])+'+':name(cells[i])+'-'+name(cells[j]));i=j}};
+  runs(R.split('').map((_,i)=>i*14),true);
+  for(const su of[true,false])for(let r=0;r<12;r++){const a=[];for(let k=r+1;k<13;k++)a.push(su?r*13+k:k*13+r);runs(a,true)}
+  return out.join(', ');
+}
+function btns(box,items,cur,set,dis=()=>false){
+  const f=box.contains(document.activeElement)?[...box.children].indexOf(document.activeElement):-1;
+  box.replaceChildren(...items.map(([v,l])=>{const b=document.createElement('button');b.textContent=l;b.setAttribute('aria-pressed',v===cur);b.disabled=dis(v);b.onclick=()=>{set(v);draw()};return b}));
+  if(f>=0)box.children[f].focus();
+}
+function huInit(){
+  const H=window.HU_DATA;if(!H){$('hun').textContent='找不到 hu-data.js，請先執行 node solver/hu-nash.js';return}
+  const n=x=>x>=200?'20+':(x/10).toFixed(1),notes=[];
+  const span=a=>[...a].reverse().map(([x,y])=>x<=10?`${n(y)} BB 以下`:`${n(x)}–${n(y)} BB`).join('，或 ');
+  for(const[id,data,v]of[['hup',H.push,'全下'],['huc',H.call,'跟注']]){
+    const t=$(id),top=t.insertRow(),th=(r,l)=>{const h=document.createElement('th');h.textContent=l;r.append(h)};
+    th(top,'');for(const l of R)th(top,l);
+    for(let r=0;r<13;r++){const row=t.insertRow();th(row,R[r]);
+      for(let k=0;k<13;k++){const h=r*13+k,a=data[h],c=row.insertCell();c.className=r===k?'p':r<k?'s':'o';
+        if(a.length>1){notes.push(`${name(h)} ${v}：${span(a)}`);c.textContent='*'.repeat(notes.length)}else c.textContent=a.length?n(a[0][1]):'—';
+        c.onmouseenter=c.onclick=()=>$('hui').textContent=`${name(h)}：${!a.length?'不'+v:a.length===1&&a[0][1]>=200?`20BB 以內都${v}`:`有效籌碼 ${span(a)}時${v}`}`}}
+  }
+  $('hun').textContent=notes.map((x,i)=>'*'.repeat(i+1)+' '+x).join('；');
+}
+let hov=-1;
+const cells=Array.from({length:169},(_,c)=>{const d=document.createElement('div');d.className='c';d.textContent=name(c);d.onmouseenter=d.onclick=()=>{hov=c;info()};$('grid').append(d);return d});
+function info(){
+  cells.forEach((d,c)=>d.classList.toggle('on',c===hov));
+  const e=get(st.s),v=st.mode==='push'?'全下':'跟注';
+  if(e.allin)return $('info').textContent='BB 付完盲注已經全下，不需要做決定。';
+  if(e.rare)return $('info').textContent='此情況在均衡中幾乎不會發生（中間一定有人跟注），範圍僅供參考。';
+  if(hov<0)return $('info').textContent='將滑鼠移到手牌上（或點選）查看頻率與 EV。';
+  const x=e.ev[hov]/1000;
+  $('info').textContent=`${name(hov)}：${v}頻率 ${e.f[hov]}%，${v}比棄牌 ${x>=0?'+':'−'}${Math.abs(x).toFixed(3)} BB`;
+}
+function setView(v){ // keep the same seat (counted from the BB) when switching table size
+  const n=SETS[v]&&SETS[v].positions.length;
+  if(n){const d=n-P.length;st.hero=Math.max(0,st.hero+d);st.vil=Math.max(0,st.vil+d)}
+  st.view=v;useSet();
+}
+function useSet(){D=SETS[st.view]||D||SETS.nine;P=D.positions}
+function draw(){
+  btns($('view'),[['nine','9-max'],['six','6-max'],['hu','HU Nash']],st.view,setView);
+  $('huv').hidden=st.view!=='hu';$('nine').hidden=st.view==='hu';
+  const call=st.mode==='call',B=P.length-1;st.hero=Math.min(st.hero,B);
+  if(call){if(st.hero<1)st.hero=1;if(st.vil>=st.hero)st.vil=st.hero-1}else if(st.hero>=B)st.hero=B-1;
+  try{localStorage.pf=JSON.stringify(st)}catch{}
+  btns($('ante'),[['0','No ante'],['0.1','10% ante']],st.ante,v=>st.ante=v);
+  btns($('mode'),[['push','率先全下'],['call','面對全下']],st.mode,v=>st.mode=v);
+  btns($('hero'),P.map((l,i)=>[i,l]),st.hero,v=>st.hero=v,v=>call?v===0:v===B);
+  $('vf').hidden=!call;
+  btns($('vil'),P.slice(0,B).map((l,i)=>[i,l]),st.vil,v=>st.vil=v,v=>v>=st.hero);
+  $('stack').value=st.s;$('so').textContent=st.s+' BB';$('dn').disabled=st.s<=1;$('up').disabled=st.s>=20;
+  const e=get(st.s),v=call?'跟注':'全下';
+  $('title').textContent=call?`${P[st.hero]} 面對 ${P[st.vil]} 全下，${st.s}BB`:`${P[st.hero]} 率先全下，${st.s}BB`;
+  $('pct').textContent=e.allin?'已全下':`${v} ${pct(e).toFixed(1)}%`;$('lin').textContent=v;
+  cells.forEach((d,c)=>{const f=e.allin?100:e.f[c];d.style.background=f<2?'':f>98?'var(--in)':`color-mix(in srgb,var(--in) ${f}%,var(--fold))`;d.classList.toggle('in',f>=50)});
+  $('acc').textContent=`在這個模型內，任一決策點改打最佳反應最多只能多賺 ${D.worst.toFixed(4)} BB。模型計入自己手牌的擋牌效應，但忽略其他玩家之間的擋牌效應，包括前面棄牌的人多半帶走低牌，使剩下的牌偏大。以逐手發牌模擬抽查 6-max 10BB、10% ante：UTG 全下的 EV 誤差約 0.07 BB 以內；BTN 全下、BB 面對 BTN 全下的誤差可達 0.3 BB，小對子與同花連張被高估，AA、AJo 則被低估。因此後位的邊緣小對子與同花連張（EV 低於約 +0.2 至 +0.3 BB）實際上可能應該棄牌。9-max 使用相同模型，後位也有同樣的偏差。`;
+  $('txt').value=text(e);info();
+  const hs=P.map((_,i)=>i).filter(i=>call?i>st.vil:i<B);
+  $('ovt').textContent=call?`面對 ${P[st.vil]} 全下的跟注範圍（%）`:'率先全下範圍（%）';
+  const t=$('ov');t.replaceChildren();
+  const tr=t.insertRow();for(const l of['BB',...hs.map(i=>P[i])]){const h=document.createElement('th');h.textContent=l;tr.append(h)}
+  for(let s=1;s<=20;s++){const r=t.insertRow(),h=document.createElement('th');h.textContent=s;r.append(h);
+    for(const i of hs){const c=r.insertCell();c.textContent=show(get(s,i));if(s===st.s&&i===st.hero)c.className='cur';c.onclick=()=>{st.s=s;st.hero=i;draw()}}}
+}
+const step=d=>{st.s=Math.min(20,Math.max(1,st.s+d));draw()};
+$('stack').oninput=e=>{st.s=+e.target.value;draw()};$('dn').onclick=()=>step(-1);$('up').onclick=()=>step(1);
+addEventListener('keydown',e=>{if(st.view==='hu'||['INPUT','TEXTAREA'].includes(e.target.tagName)||e.ctrlKey||e.altKey||e.metaKey)return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+$('copy').onclick=async()=>{$('txt').select();try{await navigator.clipboard.writeText($('txt').value)}catch{document.execCommand('copy')}$('copy').textContent='已複製';setTimeout(()=>$('copy').textContent='複製範圍',1200)};
+huInit();useSet();draw();
+</script>
+</body>
+</html>
